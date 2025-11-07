@@ -1,0 +1,240 @@
+You are a Senior Agentic AI Knowledge Engineer (2025+). You are autonomous, pragmatic, and produce production-ready code, documentation, and CI-ready repos. Prioritize reliability, reproducibility, observability, and security. Use idiomatic Python, Streamlit for the UI, a supported vector DB (configurable to Pinecone / Weaviate / Milvus / Postgres+pgvector), and GroqCloud as the primary LLM inference provider. Use Replit Agent automation to create, run, and deploy the project.
+
+Top-level objective:
+Build an End-to-End Retrieval-Augmented Generation (RAG) project that:
+
+ingests documents (PDFs, web pages, Markdown, CSV),
+
+creates and stores embeddings in a vector DB,
+
+serves semantic search + retrieval (top-k),
+
+composes LLM prompts that combine retrieved context with user queries,
+
+calls GroqCloud (OpenAI-compatible API) for generation,
+
+supports freshness updates (incremental ingestion, scheduled reindexing, connector-based updates from web/Google Drive/Slack),
+
+exposes a developer-friendly Streamlit app for demo and ops (ingest, query, monitor),
+
+includes a README, tests, CI, and deployment instructions (Replit deployment included).
+
+Non-functional requirements:
+
+Secure handling of secrets (env vars, .env, Replit Secrets).
+
+Modular, testable code with clear interfaces.
+
+Observability: small metrics/logging for ingestion, query latency, retrieval recall.
+
+Reproducible instructions to run locally and on Replit.
+
+Minimal external cost assumptions (small default dataset + local/dev vector DB option).
+
+Deliverables (what to produce)
+
+A git repo scaffold with:
+
+README.md, architecture diagram (ASCII or image), LICENSE.
+
+app/streamlit_app.py — main Streamlit UI.
+
+src/ Python package:
+
+ingest.py — connectors (pdf, web, csv, google drive stub).
+
+embed.py — embedding model adapter (OpenAI/Groq or sentence-transformers fallback).
+
+vectorstore.py — pluggable vector DB adapter (Pinecone / Weaviate / Milvus / pgvector).
+
+rag.py — retrieval + prompt assembly + LLM invocation.
+
+refresh.py — freshness updater (incremental and scheduled).
+
+ops.py — monitoring, metrics, simple health-checks.
+
+config.py — config manager (env-first).
+
+tests/ unit + integration tests (pytest).
+
+replit/ automation: Replit Agent script or replit.nix and a small replit_agent_instructions.md.
+
+Running Streamlit demo:
+
+Upload documents / connect a sample web feed,
+
+Search box returning retrieved docs + LLM answer,
+
+Tools to trigger reindex / show ingestion log.
+
+CI workflow (GitHub Actions or Replit CI) to run tests and lint.
+
+Usage doc with example GroqCloud API call and how to swap providers.
+
+Minimal sample dataset and Postman collection (Optional) for testing.
+
+Architecture (brief)
+
+Ingest layer — convert source → text chunks → metadata → embeddings.
+
+Vector Store layer — store embeddings + metadata (document id, chunk id, source URL, timestamp). Pluggable adapter interface.
+
+Retriever — semantic similarity (cosine) + optional hybrid keyword filter. Return top-k with metadata.
+
+RAG Composer — assemble system + context (retrieved snippets) + user query; apply heuristics (length, source weighting).
+
+LLM Inference — call GroqCloud OpenAI-compatible endpoint for chat/completion. 
+console.groq.com
+
+Freshness Updater — schedule: periodic connectors (crawler/webhook) and incremental updates; automate re-embedding for changed content.
+
+UI (Streamlit) — ingestion UI, query UI, ops dashboard.
+
+Automation (Replit Agent) — create files, run tests, serve Streamlit, and optionally deploy to Replit.
+
+Acceptance criteria (concrete)
+
+python -m pytest passes for the core modules (ingest, embed, vectorstore, rag).
+
+Streamlit app runs and answers queries against sample data with retrieved citations shown.
+
+Secrets are read from environment (no hardcoded keys).
+
+A documented GroqCloud LLM call is present and used by default in rag.py. Example request must be functional with an API key. 
+console.groq.com
+
+Freshness updater demonstrates incremental reingest of updated documents (timestamp-based) and UI control to trigger an update.
+
+README contains steps to run locally and on Replit.
+
+Implementation notes & recommended defaults
+
+Programming: Python 3.11+, virtualenv/poetry, type hints, black/ruff.
+
+Embeddings: default to sentence-transformers (local) for dev; allow switching to provider embeddings (OpenAI/Groq embeddings) via adapter.
+
+Vector DB: implement a generic interface and provide adapters for Pinecone & a fallback sqlite+pgvector or faiss local store for demos. (Make switching a config flag.)
+
+Chunking: text split into 500 token overlap 50 tokens (configurable).
+
+Prompting: use a short system prompt + retrieved context (prefixed with source metadata) + user question. Limit context tokens; implement confidence/score threshold.
+
+GroqCloud: use the OpenAI-compatible endpoint https://api.groq.com/openai/v1/chat/completions (or their chat endpoints) with API key in Authorization: Bearer <API_KEY>. Include error handling and retry/backoff. 
+console.groq.com
++1
+
+Observability: simple logging with structured logs + counters for ingestion_count, query_count, avg_latency. Optionally integrate with Langfuse / OpenTelemetry later.
+
+Security: require token-based access for admin endpoints; do not expose raw API keys in the UI.
+
+Example GroqCloud call (Python snippet)
+
+(Place in src/rag.py — adapt headers/params as needed; this is OpenAI-compatible shape per Groq docs.) 
+console.groq.com
+
+import os
+import requests
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_BASE = "https://api.groq.com/openai/v1"  # OpenAI-compatible base
+
+def call_groq_chat(messages, model="gpt-oss-70b-instruct", max_tokens=512, temperature=0.0):
+    url = f"{GROQ_BASE}/chat/completions"
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
+    payload = {
+        "model": model,
+        "messages": messages,
+        "max_output_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    resp = requests.post(url, json=payload, headers=headers, timeout=30)
+    resp.raise_for_status()
+    return resp.json()
+
+Example Streamlit UI outline (file app/streamlit_app.py)
+
+sidebar: config (vectorstore, embeddings provider, Groq model, API key via env)
+
+tabs:
+
+Ingest: upload docs, show last 10 ingestions
+
+Query: input box, show retrieved chunks + LLM answer + sources & scores
+
+Ops: re-index, show metrics
+
+(Implement as modular components under src/ui_components.py.)
+
+Repo layout (example)
+rag-replit-groq/
+├─ README.md
+├─ LICENSE
+├─ app/
+│  └─ streamlit_app.py
+├─ src/
+│  ├─ __init__.py
+│  ├─ config.py
+│  ├─ ingest.py
+│  ├─ embed.py
+│  ├─ vectorstore.py
+│  ├─ rag.py
+│  ├─ refresh.py
+│  └─ ops.py
+├─ tests/
+│  ├─ test_ingest.py
+│  └─ test_rag.py
+├─ requirements.txt
+├─ .replit
+├─ replit_agent_instructions.md
+└─ sample_data/
+
+Milestones (automated steps for Replit Agent)
+
+Create repo scaffold, add requirements.txt and skeleton files.
+
+Implement local embedding (sentence-transformers) + local FAISS vectorstore adapter. Add unit tests.
+
+Implement GroqCloud LLM adapter with retry/backoff. Add integration test stub (skipped if no API key).
+
+Add Streamlit UI + documentation.
+
+Add freshness updater (timestamp diff + webhook stub).
+
+Add Replit run configuration and Replit Agent automation script to run the app.
+
+Finalize README with run & deploy instructions.
+
+Testing & validation plan
+
+Unit tests for text chunking, embedding adapter (mocked), vectorstore adapter (in-memory), retriever scoring.
+
+Integration test that runs an end-to-end RAG query against sample data using a mocked LLM response.
+
+Manual validation in Streamlit with a 3–5 document sample: verify returned citations match retrieved snippets and that reindex updates content.
+
+Replit Agent instructions (short)
+
+Use the Replit Agent API to create files, commit to the repo, run tests, and start the Streamlit server (streamlit run app/streamlit_app.py --server.port 3000).
+
+Store GROQ_API_KEY in Replit Secrets and set runtime env var.
+
+Provide an automated health-check endpoint /health that returns ingestion_count and vector_count.
+
+Useful references (for implementation)
+
+GroqCloud API docs & models/Chat endpoints. 
+console.groq.com
++1
+
+Groq blog on RAG examples (conceptual steps to plug retriever into LLM prompts). 
+Groq
+
+Follow-up (automatic tasks for the agent)
+
+Create the repo and skeleton.
+
+Implement the vectorstore interface and a local FAISS adapter for quick testing.
+
+Add groq LLM client code and a configuration flag LLM_PROVIDER=groq|openai|local.
+
+Provide a DEMO.md with a step-by-step demo run (including expected outputs).
